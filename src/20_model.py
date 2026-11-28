@@ -168,10 +168,21 @@ def b64e(data):
 
 
 def b64d(text):
+    """Base64 as a client sent it, decoded strictly.
+
+    Returning b"" for a payload that is not base64 turned a garbled write into an
+    empty file with 201 Created: the request looked like it had stored the bytes
+    and the bytes were gone. b64decode() without validate=True also drops every
+    character outside the alphabet silently, so "!!!!" decoded to b"" instead of
+    failing. Newlines are the one thing worth tolerating, because clients wrap
+    long payloads; nothing else outside the alphabet is.
+    """
+    raw_text = text.encode() if isinstance(text, str) else text
+    compact = b"".join(raw_text.split())
     try:
-        return base64.b64decode(text.encode() if isinstance(text, str) else text)
+        return base64.b64decode(compact, validate=True)
     except Exception:
-        return b""
+        raise HttpError(422, "content is not valid Base64")
 
 
 def iso(epoch):
