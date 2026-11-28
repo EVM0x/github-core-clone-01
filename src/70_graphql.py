@@ -405,23 +405,44 @@ def resolve_field(type_name, obj, name, args, ctx):
     return (None, None)
 
 
+def string_arg(args, key):
+    """An argument that has to be a string, or a GraphQL error.
+
+    A literal of the wrong type reaches the resolver unchanged.  `owner: 1` used
+    to arrive at get_repo() and raise AttributeError, and the HTTP layer turned
+    that into a 500: a client that sent a valid GraphQL document with an
+    ill-typed argument got "Internal Server Error" and no field errors at all.
+    The document parsed, so this is a client error and belongs in the errors
+    array, exactly like the mutation resolvers already do with "input must be an
+    object".
+    """
+    value = args.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise GQLError('Argument "%s" has an invalid value (%s).'
+                       % (key, json.dumps(value)))
+    return value
+
+
 def resolve_query_field(name, args, ctx):
     if name == "viewer":
         return ({"__type": "User", "login": VIEWER_LOGIN}, "User")
     if name == "repository":
-        repo = get_repo(args.get("owner") or "", args.get("name") or "")
+        repo = get_repo(string_arg(args, "owner"), string_arg(args, "name"))
         if repo is None or repo.owner.lower() != VIEWER_LOGIN:
             return (None, "Repository")
         return (gql_repo(repo), "Repository")
     if name == "node":
-        kind, number = ungid(args.get("id") or "")
+        node_id = string_arg(args, "id")
+        kind, number = ungid(node_id)
         if kind == "Repository":
-            repo = repo_by_gid(args.get("id"))
+            repo = repo_by_gid(node_id)
             if repo is not None:
                 return (gql_repo(repo), "Repository")
         return (None, None)
     if name == "__type":
-        target = args.get("name")
+        target = string_arg(args, "name")
         if target == "SearchType":
             return ({"__type": "__Type", "name": target, "fields": [], "enumValues": SEARCH_ENUMS}, "__Type")
         if target in TYPE_FIELDS:
