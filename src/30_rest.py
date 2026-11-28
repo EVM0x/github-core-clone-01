@@ -185,7 +185,7 @@ def rest_dispatch(method, parts, query, body, base_url):
                               "default": False} for i, lb in enumerate(repo.labels.values())], {}
 
         if section == "issues":
-            return issues_rest(repo, method, tail, query, body)
+            return issues_rest(repo, method, tail, query, body, base_url)
 
         if section == "pulls":
             return pulls_rest(repo, method, tail, query, body)
