@@ -1,7 +1,7 @@
 
 # --------------------------------------------------------------------------- issues
 
-def issues_rest(repo, method, tail, query, body):
+def issues_rest(repo, method, tail, query, body, base_url=""):
     if not tail:
         if method == "POST":
             return create_issue(repo, body)
@@ -20,18 +20,13 @@ def issues_rest(repo, method, tail, query, body):
                 items.sort(key=lambda i: len(repo.comments.get(i["number"], [])),
                            reverse=(direction == "desc"))
             rendered = [issue_json(repo, i) for i in items]
-            chunk, headers = paginate(rendered, query, "", "")
-            headers.pop("Link", None)
-            try:
-                per_page = max(1, min(int(query.get("per_page", 30)), 100))
-            except (TypeError, ValueError):
-                per_page = 30
-            try:
-                page = max(1, int(query.get("page", 1)))
-            except (TypeError, ValueError):
-                page = 1
-            start = (page - 1) * per_page
-            return 200, rendered[start : start + per_page], headers
+            # paginate() already clamps per_page/page and slices; the caller gets
+            # the same window plus the Link header the README promises. The old
+            # code paged the list twice and threw the header away, so a client
+            # that follows Link (every GitHub SDK does) saw one page and stopped.
+            chunk, headers = paginate(rendered, query, base_url,
+                                      "/api/v3/repos/%s/issues" % repo.full_name)
+            return 200, chunk, headers
     else:
         try:
             number = int(tail[0])
